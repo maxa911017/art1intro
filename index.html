@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>沉浸式前導：戰術新聞主控室</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Oswald:wght@400;500;700&family=Share+Tech+Mono&display=swap');
+
+        :root {
+            --brand-red: #ff003c;
+            --brand-red-dark: #8a001a;
+            --brand-yellow: #ffe600;
+            --bg-dark: #030303;
+            --ui-border: rgba(255, 255, 255, 0.15);
+            --hud-color: #00ff88;
+            --hud-alert: #ff003c;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: var(--bg-dark);
+            font-family: 'Noto Sans TC', sans-serif;
+            color: white;
+            user-select: none;
+        }
+
+        /* 濾鏡效果 */
+        #broadcast-ui {
+            filter: contrast(1.2) saturate(0.8) sepia(0.1) brightness(0.9);
+            background-image: 
+                linear-gradient(rgba(0,255,136,0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0,255,136,0.02) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+
+        /* 動畫效果 */
+        .blink { animation: blinker 1s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        .blink-fast { animation: blinker 0.2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes blinker {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.1; }
+        }
+
+        .alert-vignette {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle, transparent 60%, rgba(255, 0, 60, 0.15) 100%);
+            animation: breathe 4s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 95;
+        }
+        @keyframes breathe { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+
+        /* 跑馬燈 */
+        .ticker-container {
+            width: 100%; overflow: hidden; white-space: nowrap; position: relative;
+        }
+        .ticker-content {
+            display: inline-block; padding-left: 100%; animation: marquee 25s linear infinite;
+        }
+        @keyframes marquee { 0% { transform: translate3d(0, 0, 0); } 100% { transform: translate3d(-100%, 0, 0); } }
+
+        /* 螢幕掃描線 */
+        .crt-overlay {
+            position: absolute; inset: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.2) 50%);
+            background-size: 100% 4px; pointer-events: none; z-index: 100; opacity: 0.6;
+        }
+        .scanline {
+            width: 100%; height: 150px; z-index: 101;
+            background: linear-gradient(0deg, rgba(0,0,0,0) 0%, rgba(255,255,255,0.05) 50%, rgba(0,0,0,0) 100%);
+            position: absolute; bottom: 100%;
+            animation: scanline-move 6s linear infinite; pointer-events: none;
+        }
+        @keyframes scanline-move { 0% { bottom: 100%; } 100% { bottom: -50%; } }
+
+        /* HUD 字體與設計 */
+        .hud-text { font-family: 'Share Tech Mono', monospace; color: var(--hud-color); text-shadow: 0 0 8px rgba(0,255,136,0.6); }
+        .hud-alert-text { color: var(--hud-alert); text-shadow: 0 0 8px rgba(255,0,60,0.8); }
+        .font-oswald { font-family: 'Oswald', sans-serif; }
+        .font-mono-tech { font-family: 'Share Tech Mono', monospace; }
+
+        /* AI 追蹤框 */
+        .ai-tracking-box {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 50%; height: 60%; min-width: 150px; min-height: 150px;
+            border: 1px solid rgba(255,0,60,0.3); z-index: 20; pointer-events: none;
+            animation: track-wobble 8s ease-in-out infinite;
+        }
+        .ai-tracking-box::before, .ai-tracking-box::after, .ai-tracking-box .corner-tr, .ai-tracking-box .corner-bl {
+            content: ''; position: absolute; width: 15px; height: 15px; border: 2px solid var(--hud-alert);
+        }
+        .ai-tracking-box::before { top: -1px; left: -1px; border-right: none; border-bottom: none; }
+        .ai-tracking-box::after { bottom: -1px; right: -1px; border-left: none; border-top: none; }
+        .ai-tracking-box .corner-tr { top: -1px; right: -1px; border-left: none; border-bottom: none;}
+        .ai-tracking-box .corner-bl { bottom: -1px; left: -1px; border-right: none; border-top: none;}
+
+        @keyframes track-wobble {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); }
+            50% { transform: translate(-49%, -51%) scale(0.98); }
+        }
+
+        /* 戰術雷達 */
+        .radar-container {
+            width: 60px; height: 60px; border-radius: 50%;
+            border: 1px solid rgba(0, 255, 136, 0.4); background: rgba(0,255,136,0.05);
+            position: absolute; right: 15px; top: 15px; overflow: hidden;
+            box-shadow: inset 0 0 10px rgba(0,255,136,0.2);
+        }
+        .radar-sweep {
+            position: absolute; inset: 0; border-radius: 50%;
+            background: conic-gradient(from 0deg, transparent 70%, rgba(0,255,136,0.8) 100%);
+            animation: radar-spin 3s linear infinite;
+        }
+        @keyframes radar-spin { 100% { transform: rotate(360deg); } }
+
+        /* 危險警戒條紋 */
+        .hazard-stripes {
+            background: repeating-linear-gradient(-45deg, #000, #000 15px, #ffe600 15px, #ffe600 30px);
+            background-size: 42px 42px; animation: hazard-move 2s linear infinite; opacity: 0.8;
+        }
+        @keyframes hazard-move { 0% { background-position: 0 0; } 100% { background-position: 42px 0; } }
+
+        /* 面板樣式 */
+        .glass-panel {
+            background: rgba(5, 5, 5, 0.85); backdrop-filter: blur(8px);
+            border: 1px solid var(--ui-border); box-shadow: 0 4px 20px rgba(0, 0, 0, 0.8);
+        }
+
+        /* 按鈕樣式 */
+        .start-btn {
+            background: linear-gradient(135deg, var(--brand-red), var(--brand-red-dark));
+            box-shadow: 0 0 30px rgba(255, 0, 60, 0.6), inset 0 0 15px rgba(255,255,255,0.3);
+            transition: all 0.3s ease;
+        }
+        .start-btn:hover { transform: scale(1.05); box-shadow: 0 0 50px rgba(255, 0, 60, 1), inset 0 0 20px rgba(255,255,255,0.5); }
+        
+        .typing-cursor::after { content: '█'; animation: blinker 1s step-end infinite; color: var(--brand-red); margin-left: 5px; }
+
+        /* 修正干擾效果，避免造成佈局溢出 */
+        .glitch-effect { animation: safe-glitch 4s infinite; }
+        @keyframes safe-glitch {
+            0%, 94%, 98%, 100% { filter: none; transform: translate(0); }
+            96% { filter: hue-rotate(90deg) drop-shadow(2px 0 0 rgba(255,0,0,0.8)); transform: translate(-1px, 1px); }
+            99% { filter: grayscale(0.5) brightness(1.2); }
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- 啟動畫面 -->
+    <div id="start-screen" class="absolute inset-0 flex flex-col items-center justify-center bg-black z-[200]">
+        <div class="absolute inset-0 opacity-10 font-mono-tech text-xs text-green-500 overflow-hidden pointer-events-none" style="writing-mode: vertical-rl; text-orientation: mixed; white-space: nowrap;">
+            01001110 01101111 01110111 01101000 01100101 01110010 01100101 00100000 01110100 01101111 00100000 01101000 01101001 01100100 01100101...
+        </div>
+        <div class="text-center max-w-2xl px-6 relative w-full z-10">
+            <h1 class="text-4xl md:text-5xl font-black mb-3 tracking-widest text-white drop-shadow-[0_0_20px_rgba(255,0,0,0.8)] leading-tight">
+                戰區聯合防禦<br class="sm:hidden"> / 新聞廣播網 <span class="text-red-600 font-mono-tech text-xl sm:text-3xl align-top inline-block mt-2 sm:mt-0">SYS_V4.2</span>
+            </h1>
+            <p class="text-gray-400 mb-10 text-sm md:text-base leading-relaxed font-mono-tech tracking-wider uppercase">
+                警告：偵測到高危險敵對環境。<br>
+                安全連線已建立。等待操作員手動覆寫。<br>
+                <span class="text-red-500 blink block mt-2">>> 請確認啟動影像傳輸 <<</span>
+            </p>
+            <button id="start-btn" class="start-btn relative z-50 px-8 py-4 md:px-12 md:py-5 text-xl md:text-2xl text-white font-black rounded-sm tracking-widest uppercase outline-none font-oswald">
+                [ 啟動全網廣播 ]
+            </button>
+        </div>
+    </div>
+
+    <!-- 主控室 UI -->
+    <!-- 使用 flex-col, h-screen, overflow-hidden 確保外框絕對鎖死 -->
+    <div id="broadcast-ui" class="relative w-full h-screen hidden flex-col bg-black overflow-hidden pb-4">
+        
+        <div class="crt-overlay"></div>
+        <div class="scanline"></div>
+        <div class="alert-vignette"></div>
+
+        <!-- 頂部標頭 (固定高度) -->
+        <header class="w-full flex justify-between items-start p-4 md:p-6 z-50 pointer-events-none shrink-0">
+            <div class="flex flex-col gap-2">
+                <div class="flex flex-wrap items-center gap-2 md:gap-3">
+                    <div class="bg-[#ff003c] text-white px-3 md:px-5 py-1 md:py-1.5 text-lg md:text-2xl font-black tracking-widest flex items-center gap-2 rounded-sm shadow-[0_0_15px_rgba(255,0,60,0.6)]">
+                        <div class="w-3 h-3 bg-white rounded-full blink-fast"></div>
+                        即時情報
+                    </div>
+                    <div class="glass-panel px-3 md:px-4 py-1 md:py-1.5 text-sm md:text-xl font-bold tracking-widest text-gray-200 rounded-sm border-l-4 border-red-600">
+                        國家防禦網路
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 bg-yellow-500 text-black px-3 py-1 font-black text-xs md:text-sm tracking-widest rounded-sm w-fit relative overflow-hidden">
+                    <div class="absolute inset-0 hazard-stripes opacity-30"></div>
+                    <span class="relative z-10 flex items-center gap-1">
+                        <svg class="w-3 h-3 blink" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
+                        二級戒備：嚴重威脅
+                    </span>
+                </div>
+            </div>
+
+            <div class="flex flex-col items-end gap-2">
+                <div class="glass-panel px-4 py-1 md:py-2 flex items-center justify-center min-w-[120px] md:min-w-[180px] rounded-sm border-r-4 border-[#00ff88]">
+                    <div id="clock" class="font-mono-tech text-2xl md:text-4xl font-bold text-white tracking-widest">00:00:00</div>
+                </div>
+                <div class="glass-panel px-2 py-0.5 md:py-1 text-xs md:text-sm font-bold text-gray-300 tracking-widest rounded-sm flex items-center gap-1 font-mono-tech">
+                    <span class="w-1.5 h-1.5 bg-[#00ff88] rounded-full blink"></span> 加密連線
+                </div>
+            </div>
+        </header>
+
+        <!-- 中間影像區 (動態縮放核心) -->
+        <main class="flex-1 min-h-0 w-full px-4 md:px-6 z-10 flex flex-col md:flex-row gap-4">
+            
+            <!-- 左側：主訊號 (佔據 70%) -->
+            <!-- 使用 min-w-0 防止 flex 子元素撐破父元素 -->
+            <div class="flex-[7] min-w-0 relative glass-panel p-1 rounded-sm overflow-hidden flex flex-col shadow-[0_0_40px_rgba(0,0,0,0.9)] glitch-effect border border-gray-700">
+                
+                <div class="absolute top-4 left-4 z-20 bg-black/80 px-3 py-1 text-xs md:text-sm font-bold tracking-widest text-white border border-gray-600 rounded-sm backdrop-blur-md">
+                    戰情發布中心 [主要來源]
+                </div>
+                
+                <video id="studio-video" class="w-full h-full object-cover bg-black" loop muted playsinline>
+                    <source src="前導.mp4" type="video/mp4">
+                    無訊號。
+                </video>
+
+                <!-- 極機密浮水印 (改為 Responsive VW，防破版) -->
+                <div class="absolute inset-0 flex justify-center items-center pointer-events-none z-10 opacity-[0.05] overflow-hidden">
+                    <span class="font-black transform -rotate-12 tracking-widest text-[12vw] md:text-[8vw] whitespace-nowrap">極機密</span>
+                </div>
+
+                <div class="absolute top-4 right-4 z-20 font-mono-tech text-[10px] md:text-xs hud-alert-text tracking-widest bg-black/70 px-2 py-1 rounded-sm flex items-center gap-1 border border-red-900/50">
+                    <div class="w-2 h-2 bg-red-500 rounded-sm blink"></div> 錄影 / 衛星
+                </div>
+                <div id="data-stream-1" class="absolute bottom-4 right-4 z-20 hud-text text-[10px] md:text-xs text-right whitespace-pre tracking-widest opacity-80 leading-relaxed">
+                    系統初始化...
+                </div>
+            </div>
+
+            <!-- 右側：副訊號與文字區 (佔據 30%) -->
+            <div class="flex-[3] min-w-0 flex flex-col gap-4">
+                
+                <!-- 現場觀眾 Webcam -->
+                <div class="flex-[2] min-h-0 relative glass-panel p-1 rounded-sm overflow-hidden shadow-[0_0_20px_rgba(255,0,60,0.15)] border border-[#ff003c]/40 glitch-effect" style="animation-delay: 1.5s;">
+                    
+                    <div class="absolute top-3 left-3 z-20 bg-[#ff003c]/90 px-2 py-1 text-[10px] md:text-xs font-black tracking-widest text-white shadow-md flex items-center gap-1 rounded-sm backdrop-blur-sm border border-white/20">
+                        <span class="w-1.5 h-1.5 bg-white rounded-full blink"></span> 目標：四號避難所
+                    </div>
+
+                    <div id="webcam-fallback" class="absolute inset-0 bg-[#0a0000] flex flex-col justify-center items-center text-[#ff003c] font-black z-0 hidden border-2 border-red-900/30">
+                        <div class="blink text-xl md:text-2xl mb-1 tracking-widest">訊號遺失</div>
+                        <div class="text-[10px] md:text-xs text-gray-500 tracking-widest">連線遭敵方攔截</div>
+                    </div>
+
+                    <video id="live-webcam" class="w-full h-full object-cover bg-zinc-950 transform -scale-x-100 filter contrast-125 saturate-50 sepia-[.3] relative z-10" autoplay muted playsinline></video>
+                    
+                    <!-- AI 追蹤框：優化位置與大小 -->
+                    <div class="ai-tracking-box">
+                        <div class="corner-tr"></div>
+                        <div class="corner-bl"></div>
+                        <!-- 文字移到框框上方，避免重疊 -->
+                        <div class="absolute -top-5 left-0 text-[8px] md:text-[10px] hud-alert-text font-mono-tech tracking-widest bg-black/60 px-1 whitespace-nowrap">
+                            生物掃描 // <span class="blink">分析中</span>
+                        </div>
+                    </div>
+
+                    <div class="absolute bottom-3 left-3 z-20 hud-alert-text font-mono-tech text-[10px] md:text-xs tracking-widest font-bold">
+                        位置：7G 區域<br>狀態：未知
+                    </div>
+                </div>
+
+                <!-- 終端機警報區 -->
+                <div class="flex-[1] min-h-0 glass-panel rounded-sm p-4 flex flex-col relative overflow-hidden border-t-4 border-[#ff003c] shadow-inner bg-gradient-to-b from-black to-[#1a0005]">
+                    <div class="radar-container hidden sm:block"><div class="radar-sweep"></div></div>
+                    
+                    <div class="text-[#ff003c] font-black text-sm md:text-lg mb-2 tracking-widest flex items-center gap-2 drop-shadow-md whitespace-nowrap">
+                        >> E.A.S. 系統覆寫
+                    </div>
+                    <!-- 打字機容器，加入 overflow-y-auto 防止文字超出 -->
+                    <div class="text-gray-300 text-xs md:text-sm leading-relaxed tracking-wider font-mono-tech flex-1 overflow-y-auto break-words pr-2">
+                        <span id="terminal-text" class="typing-cursor"></span>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- 底部跑馬燈與標題 (固定高度，確保不蓋住上方) -->
+        <footer class="w-full shrink-0 z-50 flex flex-col drop-shadow-[0_-5px_20px_rgba(0,0,0,0.8)] pt-4 px-4 md:px-6">
+            
+            <div class="flex h-10 md:h-14 w-full md:w-[90%] relative shadow-2xl">
+                <!-- 紅色標題框 -->
+                <div class="bg-[#e60000] text-white flex items-center justify-center px-4 md:px-8 shrink-0 relative overflow-hidden border-b-2 border-[#800000]">
+                    <span class="text-lg md:text-2xl font-black tracking-widest z-10 font-oswald whitespace-nowrap">最高級別警報</span>
+                </div>
+                <!-- 黃色標題框 (加入 min-w-0 確保 truncate 生效) -->
+                <div class="bg-gradient-to-r from-[#ffe600] to-[#cca300] text-black flex items-center px-3 md:px-6 flex-1 min-w-0 relative overflow-hidden border-b-2 border-[#997a00]">
+                    <h2 class="text-sm md:text-xl lg:text-3xl font-black tracking-widest z-10 truncate">
+                        都會區遭受毀滅性打擊，敵方轟炸機群正在接近
+                    </h2>
+                </div>
+            </div>
+
+            <!-- 副標題 -->
+            <div class="bg-[#111] text-white h-8 md:h-10 w-full md:w-[85%] md:ml-[5%] flex items-center px-3 md:px-6 shadow-xl relative mt-0.5 overflow-hidden border-b border-gray-800">
+                <span class="text-xs md:text-lg font-bold tracking-widest text-[#ff003c] mr-2 md:mr-4 shrink-0 blink-fast">最新戰況</span>
+                <!-- min-w-0 是防跑版的關鍵 -->
+                <span class="text-[10px] md:text-sm font-bold tracking-wider truncate text-gray-400 flex-1 min-w-0">
+                    防空系統已部分失效。地面部隊失去聯繫。請市民放棄地上建築，立即尋找深層地下掩體。
+                </span>
+            </div>
+
+            <!-- 跑馬燈 -->
+            <div class="w-full mt-2 bg-black border-y border-[#ff003c]/50 text-red-500 font-bold h-8 md:h-10 flex items-center ticker-container shadow-lg">
+                <div class="bg-[#0a0000] h-full absolute left-0 flex items-center px-3 md:px-6 z-10 border-r-2 border-[#ff003c]">
+                    <span class="tracking-widest font-black text-white text-xs md:text-base">軍管指令</span>
+                </div>
+                <div class="ticker-content pl-[100px] md:pl-[150px] font-mono-tech tracking-widest text-[10px] md:text-sm">
+                    /// 警告：訊號干擾嚴重 /// 城市防線已被突破 /// 放棄撤離計畫，就地掩蔽 /// 任何在街頭逗留者將被視為敵方目標 /// 重複：立即尋求地下掩體，保持絕對靜默 ///
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        const startScreen = document.getElementById('start-screen');
+        const startBtn = document.getElementById('start-btn');
+        const broadcastUI = document.getElementById('broadcast-ui');
+        const clockEl = document.getElementById('clock');
+        const liveWebcam = document.getElementById('live-webcam');
+        const studioVideo = document.getElementById('studio-video');
+        const dataStream1 = document.getElementById('data-stream-1');
+        const terminalText = document.getElementById('terminal-text');
+
+        // 打字機特效邏輯
+        const emergencyMessages = [
+            "偵測到多起不明爆炸事件...",
+            "高頻雷達顯示巨大飛行物接近...",
+            "防空警報無法解除。",
+            "請依照現場人員指示...",
+            "立刻前往地下室！保持安靜！"
+        ];
+        let msgIndex = 0;
+        let charIndex = 0;
+        
+        function typeWriter() {
+            if (msgIndex < emergencyMessages.length) {
+                if (charIndex < emergencyMessages[msgIndex].length) {
+                    terminalText.innerHTML += emergencyMessages[msgIndex].charAt(charIndex);
+                    charIndex++;
+                    // 確保文字一直滾動到底部
+                    terminalText.parentElement.scrollTop = terminalText.parentElement.scrollHeight;
+                    setTimeout(typeWriter, Math.random() * 50 + 50); 
+                } else {
+                    terminalText.innerHTML += "<br>";
+                    msgIndex++;
+                    charIndex = 0;
+                    setTimeout(typeWriter, 1200);
+                }
+            } else {
+                setTimeout(() => {
+                    terminalText.innerHTML = "";
+                    msgIndex = 0;
+                    typeWriter();
+                }, 5000);
+            }
+        }
+
+        // 時鐘與數據更新
+        setInterval(() => {
+            const now = new Date();
+            clockEl.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}.${String(Math.floor(now.getMilliseconds()/100)).padStart(1,'0')}`;
+        }, 100);
+
+        setInterval(() => {
+            const hex = () => Math.floor(Math.random()*16777215).toString(16).toUpperCase().padStart(6, '0');
+            dataStream1.innerHTML = `行動代號: ${hex()}<br>目標鎖定: ${Math.random()>0.5?'已鎖定':'搜尋中'}<br>衛星連線: 不穩定<br>錯誤率: 0.${Math.floor(Math.random()*9)}%`;
+        }, 500);
+
+        // 系統啟動程序
+        async function initializeSystem() {
+            startBtn.innerHTML = '<span class="blink">[ 正在解密安全頻道... ]</span>';
+            startBtn.classList.add('opacity-50', 'pointer-events-none');
+
+            const cameraTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 2000));
+            const cameraRequest = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) 
+                ? navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }, audio: false }) 
+                : Promise.reject(new Error("No API"));
+
+            try {
+                const stream = await Promise.race([cameraRequest, cameraTimeout]);
+                liveWebcam.srcObject = stream;
+            } catch (camErr) {
+                liveWebcam.style.display = 'none';
+                document.getElementById('webcam-fallback').classList.remove('hidden');
+                document.querySelector('.ai-tracking-box').style.borderColor = 'rgba(100,100,100,0.5)';
+            }
+
+            try { const playPromise = studioVideo.play(); if (playPromise !== undefined) playPromise.catch(()=>{}); } catch (e) {}
+            try { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(()=>{}); } catch (e) {}
+
+            startScreen.style.opacity = '0';
+            startScreen.style.transition = 'opacity 0.6s ease';
+            
+            setTimeout(() => {
+                startScreen.style.display = 'none';
+                broadcastUI.style.display = 'flex';
+                
+                document.body.style.backgroundColor = "white";
+                setTimeout(()=> { 
+                    document.body.style.backgroundColor = "var(--bg-dark)"; 
+                    setTimeout(typeWriter, 1500);
+                }, 150);
+            }, 600);
+        }
+
+        startBtn.addEventListener('click', initializeSystem);
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'f' || e.key === 'F') {
+                if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                    document.documentElement.requestFullscreen().catch(()=>{});
+                } else if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+            }
+        });
+    </script>
+</body>
+</html>
